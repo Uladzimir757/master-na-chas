@@ -256,3 +256,69 @@ test("a completed and reviewed booking just says thank you", async ({ page }) =>
   await expect(page.getByText(t.reviewThankYou)).toBeVisible();
   await expect(page.getByRole("button", { name: t.jobDoneConfirm })).toHaveCount(0);
 });
+
+const histItem = (n: number) => ({
+  id: `00000000-0000-4000-8000-00000000000${n}`, service_name: `${SERVICE.name} ${n}`, provider_name: PROVIDER.name,
+  start_at: `2027-06-0${n}T09:00:00+02:00`, status: "completed", price: null, manage_token: "secret",
+});
+
+test("home list «Moje zlecenia» shows 3, «Open» shows the rest, «Forget me» clears the device", async ({ page }) => {
+  await mockCatalog(page);
+  // в приложении история видна; Capacitor определяет Android по этому мосту
+  await page.addInitScript(() => {
+    (window as unknown as { androidBridge: unknown }).androidBridge = {};
+    window.localStorage.setItem("zr_my_bookings", JSON.stringify([{ id: "00000000-0000-4000-8000-000000000001", token: "secret" }]));
+  });
+  await page.route("**/api/my-bookings/history**", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: JSON.stringify([1, 2, 3, 4, 5].map(histItem)) }),
+  );
+  await page.route("**/api/my-booking/*?**", (route) => route.fulfill({ status: 404, body: "{}" }));
+  let forgotten: unknown = null;
+  await page.route("**/api/my-bookings/forget", (route) => {
+    forgotten = route.request().postDataJSON();
+    return route.fulfill({ status: 200, contentType: "application/json", body: "{}" });
+  });
+
+  await page.goto("/");
+  await page.getByText(t.homeHistoryTitle).click();
+  await expect(page.locator("details li")).toHaveCount(3);
+  await page.getByRole("button", { name: t.homeBookingOpen }).click();
+  await expect(page.locator("details li")).toHaveCount(5);
+
+  await page.getByRole("button", { name: t.forgetMeButton }).click();
+  await page.getByRole("button", { name: t.forgetMeConfirm }).click();
+  await expect(page.getByText(t.forgetMeDone)).toBeVisible();
+  await expect(page.locator("details li")).toHaveCount(0);
+  expect(forgotten).toBeTruthy();
+  expect(await page.evaluate(() => window.localStorage.getItem("zr_my_bookings"))).toBeNull();
+});
+
+test("in the browser the active-booking card also has «Forget me»", async ({ page }) => {
+  await mockCatalog(page);
+  await page.addInitScript(() => {
+    window.localStorage.setItem("zr_my_bookings", JSON.stringify([{ id: "fa8157c6-aadd-4fc3-b615-dfb0f3186f9d", token: "secret" }]));
+  });
+  await page.route("**/api/my-bookings/history**", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
+  );
+  await page.route(`**/api/my-booking/${ID}?**`, (route) =>
+    route.fulfill({
+      status: 200,
+      contentType: "application/json",
+      body: JSON.stringify({
+        id: ID, service_name: SERVICE.name, provider_name: PROVIDER.name,
+        start_at: "2099-06-07T09:00:00+02:00", end_at: "2099-06-07T10:00:00+02:00",
+        status: "confirmed", can_change: false, location: null,
+      }),
+    }),
+  );
+  await page.route("**/api/my-bookings/forget", (route) =>
+    route.fulfill({ status: 200, contentType: "application/json", body: "{}" }),
+  );
+  await page.goto("/");
+  const forget = page.getByRole("button", { name: t.forgetMeButton });
+  await expect(forget).toBeVisible();
+  await forget.click();
+  await page.getByRole("button", { name: t.forgetMeConfirm }).click();
+  await expect(page.getByText(t.forgetMeDone)).toBeVisible();
+});

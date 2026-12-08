@@ -22,6 +22,7 @@ import {
 } from "@/lib/api";
 import { useLocale } from "@/lib/LocaleContext";
 import { CompactButton } from "@/components/ui";
+import ForgetMeBlock from "@/components/ForgetMeBlock";
 import {
   bookingUrl,
   forgetBooking,
@@ -29,6 +30,8 @@ import {
   savedBookings,
   type SavedBooking,
 } from "@/lib/myBookings";
+
+const HISTORY_PREVIEW = 3; // в окне «Moje zlecenia» сначала три последних
 
 const isActive = (status: string) => status === "pending" || status === "confirmed";
 
@@ -46,6 +49,8 @@ export default function MyBookingCard() {
   const [active, setActive] = useState<ActiveBooking[]>([]);
   const [history, setHistory] = useState<MyBookingHistoryItem[]>([]);
   const [confirmCancel, setConfirmCancel] = useState<string | null>(null);
+  const [forgotten, setForgotten] = useState(false);
+  const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState<string | null>(null);
 
@@ -105,7 +110,7 @@ export default function MyBookingCard() {
     };
   }, [ready, refresh]);
 
-  if (active.length === 0 && history.length === 0) return null;
+  if (active.length === 0 && history.length === 0 && !forgotten) return null;
 
   const tag = locale === "pl" ? "pl-PL" : "en-GB";
   const fmt = (iso: string) =>
@@ -117,6 +122,11 @@ export default function MyBookingCard() {
       minute: "2-digit",
       timeZone: "Europe/Warsaw",
     }).format(new Date(iso));
+
+  const onForgotten = () => {
+    setForgotten(true);
+    setActive([]);
+  };
 
   const cancel = async (a: ActiveBooking) => {
     setBusy(true);
@@ -186,37 +196,54 @@ export default function MyBookingCard() {
         </div>
       ))}
 
+      {/* В браузере история не показывается, но «Забыть меня» нужна и там */}
+      {history.length === 0 && (active.length > 0 || forgotten) && (
+        <div className="rounded-2xl border border-line-soft bg-surface p-4">
+          <ForgetMeBlock onDone={onForgotten} />
+        </div>
+      )}
+
       {history.length > 0 && (
         <details className="rounded-2xl border border-line-soft bg-surface p-4">
           <summary className="cursor-pointer font-semibold text-ink">{t.homeHistoryTitle}</summary>
-          <ul className="mt-3 flex flex-col gap-2 text-sm">
-            {history.map((h) => {
-              const line = (
-                <>
-                  <span className="min-w-0 truncate">
-                    {h.service_name} · {h.provider_name}
-                  </span>
-                  <span className="shrink-0 text-ink-2">
-                    {fmt(h.start_at)} · {t.bookingStatusLabel[h.status] ?? h.status}
-                  </span>
-                </>
-              );
-              return (
-                <li key={h.id}>
-                  {h.manage_token ? (
-                    <Link
-                      href={bookingUrl({ id: h.id, token: h.manage_token })}
-                      className="flex justify-between gap-2 hover:text-accent-2"
-                    >
-                      {line}
-                    </Link>
-                  ) : (
-                    <div className="flex justify-between gap-2">{line}</div>
-                  )}
-                </li>
-              );
-            })}
-          </ul>
+          {!forgotten && (
+            <ul className="mt-3 flex flex-col gap-2 text-sm">
+              {(showAll ? history : history.slice(0, HISTORY_PREVIEW)).map((h) => {
+                const line = (
+                  <>
+                    <span className="min-w-0 truncate">
+                      {h.service_name} · {h.provider_name}
+                    </span>
+                    <span className="shrink-0 text-ink-2">
+                      {fmt(h.start_at)} · {t.bookingStatusLabel[h.status] ?? h.status}
+                    </span>
+                  </>
+                );
+                return (
+                  <li key={h.id}>
+                    {h.manage_token ? (
+                      <Link
+                        href={bookingUrl({ id: h.id, token: h.manage_token })}
+                        className="flex justify-between gap-2 hover:text-accent-2"
+                      >
+                        {line}
+                      </Link>
+                    ) : (
+                      <div className="flex justify-between gap-2">{line}</div>
+                    )}
+                  </li>
+                );
+              })}
+            </ul>
+          )}
+          <div className="mt-3 flex flex-col gap-3">
+            {!forgotten && !showAll && history.length > HISTORY_PREVIEW && (
+              <CompactButton className="self-start" onClick={() => setShowAll(true)}>
+                {t.homeBookingOpen}
+              </CompactButton>
+            )}
+            <ForgetMeBlock onDone={onForgotten} />
+          </div>
         </details>
       )}
     </div>

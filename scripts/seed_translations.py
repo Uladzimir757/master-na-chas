@@ -106,6 +106,7 @@ ENTRIES: list[tuple[str, str, str]] = [
     ("homeCancelSure", "Tak, anuluj", "Yes, cancel"),
     ("homeKeepBooking", "Nie, zostaw", "No, keep it"),
     ("homeHistoryTitle", "Moje zlecenia", "My bookings"),
+    ("homeBookingOpen", "Otwórz", "Open"),
     ("phoneInvalid", "Podaj poprawny numer, np. 600 111 222 albo +380 …", "Enter a valid number, e.g. 600 111 222 or +44 …"),
     ("clientPhoneVisibleLabel", "Pokaż mój numer mistrzowi", "Show my number to the specialist"),
     ("masterPhone", "Telefon mistrza", "Specialist's phone"),

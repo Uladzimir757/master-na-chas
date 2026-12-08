@@ -13,7 +13,14 @@ import { useLocale } from "@/lib/LocaleContext";
 import { CompactButton } from "@/components/ui";
 import { forgetEverythingOnDevice, savedBookings } from "@/lib/myBookings";
 
-export default function ForgetMeBlock({ currentBooking }: { currentBooking?: { id: string; token: string } }) {
+export default function ForgetMeBlock({
+  currentBooking,
+  onDone,
+}: {
+  currentBooking?: { id: string; token: string };
+  /** вызывается после удаления: родитель убирает показанный список */
+  onDone?: () => void;
+}) {
   const { t } = useLocale();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
@@ -29,6 +36,7 @@ export default function ForgetMeBlock({ currentBooking }: { currentBooking?: { i
       if (refs.length > 0) await api.forgetMyBookings(refs);
       forgetEverythingOnDevice();
       setDone(true);
+      onDone?.();
     } catch {
       setError(true);
     } finally {
@@ -47,14 +55,18 @@ export default function ForgetMeBlock({ currentBooking }: { currentBooking?: { i
   return (
     <div className="border-t border-line pt-3">
       {!open ? (
-        <CompactButton variant="secondary" onClick={() => setOpen(true)}>
+        <CompactButton
+          variant="secondary"
+          className="!border-danger !text-danger"
+          onClick={() => setOpen(true)}
+        >
           {t.forgetMeButton}
         </CompactButton>
       ) : (
         <div className="flex flex-col gap-3">
           <p className="text-sm text-ink-2">{t.forgetMeWarning}</p>
           <div className="flex flex-wrap gap-2">
-            <CompactButton disabled={busy} onClick={() => void run()}>
+            <CompactButton className="!bg-danger" disabled={busy} onClick={() => void run()}>
               {t.forgetMeConfirm}
             </CompactButton>
             <CompactButton variant="secondary" disabled={busy} onClick={() => setOpen(false)}>

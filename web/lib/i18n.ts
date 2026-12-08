@@ -70,6 +70,7 @@ export interface Translations {
   homeCancelSure: string;
   homeKeepBooking: string;
   homeHistoryTitle: string;
+  homeBookingOpen: string;
   phoneInvalid: string;
   clientPhoneVisibleLabel: string;
   masterPhone: string;
@@ -618,6 +619,7 @@ export function buildTranslations(map: TranslationMap): Translations {
     homeCancelSure: pick(map, "homeCancelSure"),
     homeKeepBooking: pick(map, "homeKeepBooking"),
     homeHistoryTitle: pick(map, "homeHistoryTitle"),
+    homeBookingOpen: pick(map, "homeBookingOpen"),
     phoneInvalid: pick(map, "phoneInvalid"),
     clientPhoneVisibleLabel: pick(map, "clientPhoneVisibleLabel"),
     masterPhone: pick(map, "masterPhone"),
