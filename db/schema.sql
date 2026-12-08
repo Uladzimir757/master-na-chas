@@ -415,6 +415,51 @@ CREATE TABLE device_push_token (
 CREATE INDEX idx_device_push_master ON device_push_token (master_user_id);
 CREATE INDEX idx_device_push_client_phone ON device_push_token (client_phone);
 
+-- device_push_booking — какие заказы предъявило это устройство (токеном
+-- «моей записи»). Пуш клиенту о заказе уходит только на такие устройства, а не
+-- на все с тем же номером: иначе заказ на чужой номер подписывал бы на пуши
+-- этого человека чужой телефон. Строки device_push_token без единой связи —
+-- старые (до 12.2026): пока они не перерегистрировались, им шлём по номеру.
+CREATE TABLE device_push_booking (
+    device_id   uuid NOT NULL REFERENCES device_push_token(id) ON DELETE CASCADE,
+    booking_id  uuid NOT NULL REFERENCES booking(id) ON DELETE CASCADE,
+    PRIMARY KEY (device_id, booking_id)
+);
+
+CREATE INDEX idx_device_push_booking_booking ON device_push_booking (booking_id);
+
+-- «Забыть меня»: обезличенные заказы, список старых id для повторного
+-- удаления после восстановления копии и журнал удалений (без персональных
+-- данных). Подробности — db/migrations/2026-12-forget-me-tables.sql.
+CREATE TABLE anonymous_order (
+    id               uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    token            text NOT NULL UNIQUE,
+    tenant_id        uuid NOT NULL REFERENCES tenant(id) ON DELETE CASCADE,
+    provider_id      uuid REFERENCES provider(id) ON DELETE SET NULL,
+    service_id       uuid REFERENCES service(id) ON DELETE SET NULL,
+    service_category text,
+    duration_minutes int,
+    city_name        text,
+    month            date NOT NULL CHECK (month = date_trunc('month', month)::date),
+    status           booking_status NOT NULL,
+    price            numeric(10,2),
+    cancel_reason    text          -- только 'provider_timeout' (метрика мастера), иначе NULL
+);
+
+CREATE INDEX idx_anonymous_order_provider ON anonymous_order (provider_id, month);
+
+CREATE TABLE deletion_replay (
+    booking_id  uuid PRIMARY KEY,
+    keep_until  date NOT NULL
+);
+
+CREATE TABLE deletion_log (
+    id          uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    month       date NOT NULL CHECK (month = date_trunc('month', month)::date),
+    kind        text NOT NULL CHECK (kind IN ('client', 'master')),
+    orders      int NOT NULL DEFAULT 0
+);
+
 -- ----------------------------------------------------------------------------
 -- translation_entry — UI-string translations (Этап 3, docs/ai-and-reviews.md
 -- §1). Only status='approved' rows are ever served to a visitor, via the
@@ -469,7 +514,8 @@ CREATE TABLE review (
     id            uuid PRIMARY KEY DEFAULT gen_random_uuid(),
     tenant_id     uuid NOT NULL REFERENCES tenant(id),
     provider_id   uuid NOT NULL REFERENCES provider(id),
-    booking_id    uuid NOT NULL UNIQUE REFERENCES booking(id),
+    -- NULL после «Забыть меня»: оценка остаётся, связь с человеком — нет
+    booking_id    uuid UNIQUE REFERENCES booking(id) ON DELETE SET NULL,
     client_name   text,
     rating        smallint NOT NULL CHECK (rating BETWEEN 1 AND 5),
     text          text,

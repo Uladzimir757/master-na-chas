@@ -357,6 +357,12 @@ export interface Translations {
   myBookingMasterOnWay: string;
   myBookingHistoryTitle: string;
   myBookingHistoryEmpty: string;
+  forgetMeButton: string;
+  forgetMeWarning: string;
+  forgetMeConfirm: string;
+  forgetMeCancel: string;
+  forgetMeDone: string;
+  forgetMeError: string;
   pickMasterSearch: string;
   taskSearchPlaceholder: string;
   taskSearchButton: string;
@@ -938,6 +944,12 @@ export function buildTranslations(map: TranslationMap): Translations {
     myBookingMasterOnWay: pick(map, "myBookingMasterOnWay"),
     myBookingHistoryTitle: pick(map, "myBookingHistoryTitle"),
     myBookingHistoryEmpty: pick(map, "myBookingHistoryEmpty"),
+    forgetMeButton: pick(map, "forgetMeButton"),
+    forgetMeWarning: pick(map, "forgetMeWarning"),
+    forgetMeConfirm: pick(map, "forgetMeConfirm"),
+    forgetMeCancel: pick(map, "forgetMeCancel"),
+    forgetMeDone: pick(map, "forgetMeDone"),
+    forgetMeError: pick(map, "forgetMeError"),
     pickMasterSearch: pick(map, "pickMasterSearch"),
     taskSearchPlaceholder: pick(map, "taskSearchPlaceholder"),
     taskSearchButton: pick(map, "taskSearchButton"),

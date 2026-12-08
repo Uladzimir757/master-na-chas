@@ -8,7 +8,7 @@ import { mockCatalog, PROVIDER, SERVICE, t } from "./mocks";
 const ID = "fa8157c6-aadd-4fc3-b615-dfb0f3186f9d";
 
 async function mockMyBooking(page: Page, overrides: Record<string, unknown>) {
-  await page.route(`**/api/my-booking/${ID}/history**`, (route) =>
+  await page.route("**/api/my-bookings/history**", (route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "[]" }),
   );
   await page.route(`**/api/my-booking/${ID}?**`, (route) =>
@@ -139,39 +139,30 @@ test("«change time» from the home card opens the free-slot picker", async ({ p
   await expect(page.getByText(t.myBookingPickNewTime)).toBeVisible();
 });
 
-test("other bookings of the same phone are found through a live link", async ({ page }) => {
+test("history asks only about the links saved on this device, never about the phone", async ({ page }) => {
   const OTHER = "0b0d6f0e-5a52-4c4b-9a52-2f1d7c1a9e11";
   await mockCatalog(page);
   await mockMyBooking(page, { status: "cancelled" });
-  await page.route(`**/api/my-booking/${ID}/history**`, (route) =>
-    route.fulfill({
+  const asked: { bookings: { id: string; token: string }[] }[] = [];
+  await page.route("**/api/my-bookings/history**", (route) => {
+    asked.push(route.request().postDataJSON());
+    return route.fulfill({
       status: 200,
       contentType: "application/json",
       body: JSON.stringify([
-        { id: OTHER, service_name: SERVICE.name, provider_name: PROVIDER.name,
-          start_at: "2027-06-09T09:00:00+02:00", status: "pending", price: null, manage_token: "tok2" },
         { id: ID, service_name: SERVICE.name, provider_name: PROVIDER.name,
           start_at: "2027-06-07T09:00:00+02:00", status: "cancelled", price: null, manage_token: "secret" },
       ]),
-    }),
-  );
-  await page.route(`**/api/my-booking/${OTHER}?**`, (route) =>
-    route.fulfill({
-      status: 200,
-      contentType: "application/json",
-      body: JSON.stringify({
-        id: OTHER, service_name: SERVICE.name, provider_name: PROVIDER.name,
-        start_at: "2027-06-09T09:00:00+02:00", end_at: "2027-06-09T10:00:00+02:00",
-        status: "pending", can_change: false, change_deadline: "2027-06-09T07:00:00+02:00", location: null,
-      }),
-    }),
-  );
+    });
+  });
   await page.goto(`/booking/?id=${ID}&token=secret`);
   await expect(page.getByRole("link", { name: t.bookAgain })).toBeVisible();
+  expect(asked.length).toBeGreaterThan(0);
+  expect(asked.at(-1)!.bookings).toEqual([{ id: ID, token: "secret" }]);
 
+  // другой заказ с тем же номером на устройстве не появляется: ссылки на него нет
   await page.goto("/");
-  const card = page.getByRole("link", { name: new RegExp(t.homeWhereIsMaster.replace("?", "\?")) });
-  await expect(card).toHaveAttribute("href", `/booking/?id=${OTHER}&token=tok2`);
+  await expect(page.locator(`a[href*="${OTHER}"]`)).toHaveCount(0);
 });
 
 test("the booking page has a way back to the home page", async ({ page }) => {

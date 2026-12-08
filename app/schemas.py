@@ -980,9 +980,29 @@ class MyBookingHistoryItem(BaseModel):
     start_at: datetime
     status: BookingStatus
     price: Decimal | None = None
-    # ссылка на этот заказ для того же клиента (тот же телефон) — главная
-    # приложения находит по ней остальные его заказы; None у ручных записей
+    # ссылка на этот заказ — клиент её сам предъявил (заказы бывают только те,
+    # чьи токены есть на его устройстве)
     manage_token: str | None = None
+
+
+class MyBookingRef(BaseModel):
+    id: uuid.UUID
+    token: str = Field(max_length=200)
+
+
+class AdminForgetClientIn(BaseModel):
+    """POST /admin/forget-client — удалить все данные клиента по номеру после
+    проверки его личности (просьба родителя, письмо и т. п.)."""
+
+    phone: str = Field(min_length=5, max_length=40)
+
+
+class MyBookingsHistoryIn(BaseModel):
+    """POST /api/my-bookings/history — заказы, чьи ссылки (id + токен) лежат на
+    устройстве клиента. Сервер отвечает только по тем, чей токен подошёл: по
+    номеру телефона чужие заказы не находятся."""
+
+    bookings: list[MyBookingRef] = Field(max_length=50)
 
 
 # ============================================================================

@@ -13,6 +13,7 @@ import logging
 import time
 from collections.abc import Awaitable, Callable, Coroutine
 from typing import Any
+from urllib.parse import urlsplit
 
 import httpx
 
@@ -73,7 +74,7 @@ async def send_telegram_message(chat_id: str, text: str) -> None:
             )
             response.raise_for_status()
     except Exception:
-        logger.exception("telegram_send_failed chat_id=%s", chat_id)
+        logger.exception("telegram_send_failed")
 
 
 async def send_web_push(*, endpoint: str, p256dh: str, auth: str, payload: dict) -> None:
@@ -97,7 +98,7 @@ async def send_web_push(*, endpoint: str, p256dh: str, auth: str, payload: dict)
             vapid_claims={"sub": settings.WEB_PUSH_SUBJECT},
         )
     except Exception:
-        logger.exception("web_push_send_failed endpoint=%s", endpoint[:60])
+        logger.exception("web_push_send_failed host=%s", urlsplit(endpoint).netloc)
 
 
 async def send_sms(*, to_phone: str, text: str) -> None:
@@ -105,7 +106,7 @@ async def send_sms(*, to_phone: str, text: str) -> None:
         # expected — SMS_ENABLED is off until Twilio is actually configured
         # (see config.py); this fires on every booking with a phone number,
         # so it must not read as an error each time it does.
-        logger.info("sms_disabled: skipping send to %s", to_phone)
+        logger.info("sms_disabled: skipping send")
         return
     # From: on a Twilio trial account this must be the trial phone number
     # (E.164) — an alphanumeric sender like «MasterNaChas» is refused there
@@ -123,8 +124,7 @@ async def send_sms(*, to_phone: str, text: str) -> None:
     except Exception as exc:
         # code/status only — never the client object or settings (credentials)
         logger.warning(
-            "sms_send_failed to=%s code=%s status=%s",
-            to_phone,
+            "sms_send_failed code=%s status=%s",
             getattr(exc, "code", None),
             getattr(exc, "status", None),
         )
@@ -225,11 +225,11 @@ async def send_fcm(
                 json={"message": message},
             )
         if response.status_code == 404:
-            logger.info("fcm_token_unregistered token=%s", token[:16])
+            logger.info("fcm_token_unregistered")
             return False
         response.raise_for_status()
     except Exception:
-        logger.exception("fcm_send_failed token=%s", token[:16])
+        logger.exception("fcm_send_failed")
     return True
 
 
@@ -258,11 +258,11 @@ async def send_fcm_data(*, token: str, data: dict[str, str], ttl_seconds: int = 
                 json={"message": message},
             )
         if response.status_code == 404:
-            logger.info("fcm_token_unregistered token=%s", token[:16])
+            logger.info("fcm_token_unregistered")
             return False
         response.raise_for_status()
     except Exception:
-        logger.exception("fcm_data_send_failed token=%s", token[:16])
+        logger.exception("fcm_data_send_failed")
     return True
 
 
@@ -310,7 +310,7 @@ async def notify_client(
     sms_on = settings.SMS_ENABLED
     fcm_on = bool(fcm_tokens and settings.FCM_ENABLED)
     if not (sms_on or fcm_on):
-        logger.info("client_notification_skipped: no active channel for %s", phone)
+        logger.info("client_notification_skipped: no active channel")
         return
     text = await compose_message(
         recipient="client",

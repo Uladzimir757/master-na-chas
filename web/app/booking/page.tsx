@@ -8,7 +8,7 @@
  * живую точку мастера по пути и историю своих прошлых заказов.
  */
 
-import { rememberBooking } from "@/lib/myBookings";
+import { rememberBooking, savedBookings } from "@/lib/myBookings";
 import VoiceButton, { appendDictation } from "@/components/VoiceButton";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
@@ -23,6 +23,7 @@ import { toDateParam, addDays } from "@/lib/format";
 import { registerNativePush } from "@/lib/native";
 import { useLocale } from "@/lib/LocaleContext";
 import LanguageSwitcher from "@/components/LanguageSwitcher";
+import ForgetMeBlock from "@/components/ForgetMeBlock";
 import ProviderMap from "@/components/ProviderMap";
 import { backButtonClass, Card, Centered, CompactButton, inputClass } from "@/components/ui";
 
@@ -107,7 +108,7 @@ export default function MyBookingPage() {
       // (no-op в браузере; неверная ссылка просто отклоняется сервером).
       void registerNativePush({ kind: "client", bookingId: bid, token: tok });
       api
-        .myBookingHistory(bid, tok, locale)
+        .myBookingsHistory(savedBookings(), locale)
         .then(setHistory)
         .catch(() => setHistory([]));
       // живая точка мастера обновляется раз в полминуты
@@ -464,6 +465,8 @@ export default function MyBookingPage() {
                   </ul>
                 )}
               </div>
+
+              <ForgetMeBlock currentBooking={id && token ? { id, token } : undefined} />
             </div>
           )}
         </Card>

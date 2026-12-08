@@ -68,6 +68,7 @@ from fastapi.middleware.cors import CORSMiddleware
 from slowapi import Limiter, _rate_limit_exceeded_handler
 from slowapi.errors import RateLimitExceeded
 from sqlalchemy import case, delete, func, or_, select, update
+from sqlalchemy.dialects.postgresql import insert as pg_insert
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.ext.asyncio import AsyncSession
 from starlette.middleware.sessions import SessionMiddleware
@@ -81,7 +82,9 @@ from app.confirm_timer import (
     expire_overdue_bookings,
     timer_start,
 )
+from app.forget import bookings_of_phone, forget_bookings, forget_provider, purge_expired_replay
 from app.models import (
+    AnonymousOrder,
     Booking,
     BookingStatus,
     City,
@@ -96,6 +99,7 @@ from app.models import (
     TelegramLinkToken,
     TranslationEntry,
     WebPushSubscription,
+    DevicePushBooking,
     DevicePushToken,
     WorkingHours,
     WorkingHoursException,
@@ -143,6 +147,8 @@ from app.schemas import (
     PublicCityOut,
     MasterStatOut,
     MyBookingHistoryItem,
+    AdminForgetClientIn,
+    MyBookingsHistoryIn,
     MyBookingOut,
     MyPhoneUpdate,
     MyBookingReschedule,
@@ -243,9 +249,11 @@ logging.getLogger("httpx").setLevel(logging.WARNING)
 
 class _HideClientCoords(logging.Filter):
     """Клиент шлёт свою точку в GET /api/providers?lat=…&lng=… — в журнал
-    доступа uvicorn она попадать не должна (задание 15.11.2026, часть C)."""
+    доступа uvicorn она попадать не должна (задание 15.11.2026, часть C). Так
+    же — телефон и поиск клиента в кабинете (?phone=, ?q=) и токены ссылок
+    (?token=): по ним открывается чужой заказ, а телефон — личные данные."""
 
-    _COORDS = re.compile(r"([?&](?:lat|lng)=)[^&\s]*")
+    _COORDS = re.compile(r"([?&](?:lat|lng|phone|q|token)=)[^&\s]*")
 
     def filter(self, record: logging.LogRecord) -> bool:
         if isinstance(record.args, tuple):
@@ -957,12 +965,34 @@ async def _notify_staff(
         )
 
 
-async def _client_fcm_tokens(db: AsyncSession, phone: str | None) -> list[str]:
-    if not phone:
-        return []
-    return list(
-        (await db.execute(select(DevicePushToken.fcm_token).where(DevicePushToken.client_phone == phone))).scalars().all()
+async def _client_fcm_tokens(db: AsyncSession, booking: Booking) -> list[str]:
+    """Устройства, предъявившие токен ЭТОГО заказа. По номеру телефона нельзя:
+    он вводится в форме без проверки, и заказ на чужой номер подписывал бы на
+    пуши этого человека чужой телефон. Исключение — старые строки без единой
+    привязки (до миграции 2026-12-device-push-booking): им шлём по номеру, пока
+    приложение не перерегистрируется."""
+    tokens = list(
+        (
+            await db.execute(
+                select(DevicePushToken.fcm_token)
+                .join(DevicePushBooking, DevicePushBooking.device_id == DevicePushToken.id)
+                .where(DevicePushBooking.booking_id == booking.id)
+            )
+        ).scalars().all()
     )
+    if booking.client_phone:
+        legacy = (
+            await db.execute(
+                select(DevicePushToken.fcm_token).where(
+                    DevicePushToken.client_phone == booking.client_phone,
+                    ~select(DevicePushBooking.device_id)
+                    .where(DevicePushBooking.device_id == DevicePushToken.id)
+                    .exists(),
+                )
+            )
+        ).scalars().all()
+        tokens.extend(t for t in legacy if t not in tokens)
+    return tokens
 
 
 async def _prune_dead_fcm_tokens(tokens: list[str]) -> None:
@@ -1063,7 +1093,7 @@ async def _notify_new_booking(db: AsyncSession, booking: Booking, service: Servi
         run_in_background(
             notify_client(
                 phone=booking.client_phone,
-                fcm_tokens=await _client_fcm_tokens(db, booking.client_phone),
+                fcm_tokens=await _client_fcm_tokens(db, booking),
                 on_dead_fcm_tokens=_prune_dead_fcm_tokens,
                 purpose=purpose,
                 facts=facts,
@@ -1084,7 +1114,7 @@ async def _expire_overdue(db: AsyncSession) -> None:
         run_in_background(
             notify_client(
                 phone=booking.client_phone,
-                fcm_tokens=await _client_fcm_tokens(db, booking.client_phone),
+                fcm_tokens=await _client_fcm_tokens(db, booking),
                 on_dead_fcm_tokens=_prune_dead_fcm_tokens,
                 purpose=(
                     "Tell the client that the master did not confirm the booking in time, so it was cancelled, "
@@ -1133,6 +1163,10 @@ async def _run_confirm_timer(db: AsyncSession) -> int:
             url=_cabinet_booking_url(booking.id),
             push_ttl_seconds=_confirm_push_ttl(booking, now),
         )
+    # список старых id для повторного удаления после восстановления копии:
+    # записи старше срока хранения копий больше не нужны (app/forget.py)
+    if await purge_expired_replay(db):
+        await db.commit()
     return len(claimed)
 
 
@@ -1311,7 +1345,7 @@ async def update_booking_status(
         run_in_background(
             notify_client(
                 phone=booking.client_phone,
-                fcm_tokens=await _client_fcm_tokens(db, booking.client_phone),
+                fcm_tokens=await _client_fcm_tokens(db, booking),
                 on_dead_fcm_tokens=_prune_dead_fcm_tokens,
                 purpose=(
                     "Tell the client that the master confirmed the booking for the given service and time, "
@@ -1445,7 +1479,7 @@ async def reschedule_booking(
         run_in_background(
             notify_client(
                 phone=booking.client_phone,
-                fcm_tokens=await _client_fcm_tokens(db, booking.client_phone),
+                fcm_tokens=await _client_fcm_tokens(db, booking),
                 on_dead_fcm_tokens=_prune_dead_fcm_tokens,
                 purpose="Tell the client that the master moved the booking to a new date and time.",
                 facts={
@@ -2675,19 +2709,28 @@ async def send_my_bookings_link(
 async def my_booking_history(
     booking_id: uuid.UUID, token: str, lang: str = Query(default=DEFAULT_LANG), db: AsyncSession = Depends(get_db)
 ) -> list[MyBookingHistoryItem]:
-    """История заказов этого клиента (по телефону из записи). Владение
-    телефоном подтверждено самой ссылкой из SMS; логинов у клиентов нет."""
+    """Только этот заказ. Раньше отдавались все заказы с тем же телефоном вместе
+    с их токенами — а номер на заказе может ввести кто угодно, так что чужие
+    заказы можно было увидеть и отменить, зная лишь номер. Список по токенам с
+    устройства — POST /api/my-bookings/history."""
     booking = await _get_booking_by_token(db, booking_id, token)
-    if not booking.client_phone:
+    return await _history_items(db, [booking.id], {booking.id: token}, lang)
+
+
+async def _history_items(
+    db: AsyncSession, ids: list[uuid.UUID], tokens: dict[uuid.UUID, str], lang: str
+) -> list[MyBookingHistoryItem]:
+    """Заказы из ids, у которых предъявленный токен подошёл (чужие молча
+    пропускаются), новые сверху."""
+    if not ids:
         return []
     rows = (
         await db.execute(
             select(Booking, Service, Provider.name)
             .join(Service, Service.id == Booking.service_id)
             .join(Provider, Provider.id == Booking.provider_id)
-            .where(Booking.client_phone == booking.client_phone)
+            .where(Booking.id.in_(ids))
             .order_by(Booking.start_at.desc())
-            .limit(50)
         )
     ).all()
     return [
@@ -2701,7 +2744,92 @@ async def my_booking_history(
             manage_token=b.manage_token,
         )
         for b, svc, pn in rows
+        if b.manage_token and secrets.compare_digest(b.manage_token.encode(), tokens[b.id].encode())
     ]
+
+
+@app.post("/api/my-bookings/history", response_model=list[MyBookingHistoryItem])
+@limiter.limit("30/minute")
+async def my_bookings_history(
+    request: Request,
+    payload: MyBookingsHistoryIn,
+    lang: str = Query(default=DEFAULT_LANG),
+    db: AsyncSession = Depends(get_db),
+) -> list[MyBookingHistoryItem]:
+    """Заказы клиента, найденные по ссылкам (id + токен) с его устройства.
+    Токены не в адресе, а в теле — их нет в журналах доступа."""
+    tokens = {ref.id: ref.token for ref in payload.bookings}
+    return await _history_items(db, list(tokens), tokens, lang)
+
+
+async def _forget_and_notify(db: AsyncSession, booking_ids: list[uuid.UUID]) -> int:
+    """«Забыть меня»: обезличить заказы (app/forget.py), закоммитить и сообщить
+    мастерам об отменённых активных заказах — без данных клиента."""
+    result = await forget_bookings(db, booking_ids)
+    await db.commit()
+    for c in result.cancelled_active:
+        start_local = c.start_at.astimezone(BUSINESS_TZ)
+        await _notify_staff(
+            db,
+            c.provider_id,
+            "Tell the master that a client cancelled this booking, so the time is free again."
+            " Do not mention any client details: there are none.",
+            {"service": c.service_name, "date": start_local.date().isoformat(), "time": start_local.strftime("%H:%M")},
+        )
+    return result.orders
+
+
+@app.post("/api/my-bookings/forget")
+@limiter.limit("10/minute")
+async def forget_my_bookings(
+    request: Request, payload: MyBookingsHistoryIn, db: AsyncSession = Depends(get_db)
+) -> dict:
+    """«Забыть меня» на устройстве клиента: удаляются только заказы, чьи
+    ссылки (id + токен) устройство предъявило. Заказы с неверным токеном
+    пропускаются молча, чтобы по ответу нельзя было перебирать id."""
+    tokens = {ref.id: ref.token for ref in payload.bookings}
+    rows = (await db.execute(select(Booking.id, Booking.manage_token).where(Booking.id.in_(list(tokens))))).all()
+    ok = [
+        bid for bid, real in rows if real and secrets.compare_digest(real.encode(), tokens[bid].encode())
+    ]
+    return {"deleted": await _forget_and_notify(db, ok)}
+
+
+@app.post("/admin/forget-client", dependencies=[Depends(require_admin)])
+async def admin_forget_client(payload: AdminForgetClientIn, db: AsyncSession = Depends(get_db)) -> dict:
+    """«Забыть меня» через суперадмина: все заказы номера, после проверки
+    личности человека вне системы (например, просьба родителя несовершеннолетнего)."""
+    phone = normalize_phone(payload.phone)
+    if phone is None:
+        raise HTTPException(status.HTTP_422_UNPROCESSABLE_ENTITY, "Invalid phone")
+    return {"deleted": await _forget_and_notify(db, await bookings_of_phone(db, phone))}
+
+
+@app.post("/admin/providers/{provider_id}/forget", dependencies=[Depends(require_admin)])
+async def admin_forget_provider(provider_id: uuid.UUID, db: AsyncSession = Depends(get_db)) -> dict:
+    """Удаление мастера (запрос мастера на «Забыть меня»), только суперадмин
+    после проверки личности. Необратимо: профиль становится меткой «мастер
+    удалён», вход и сессии гаснут, активные заказы клиентов отменяются и
+    клиентам уходит сообщение."""
+    if await db.get(Provider, provider_id) is None:
+        raise HTTPException(status.HTTP_404_NOT_FOUND, "Provider not found")
+    result = await forget_provider(db, provider_id, fcm_lookup=lambda b: _client_fcm_tokens(db, b))
+    await db.commit()
+    for c in result.cancelled_for_clients:
+        start_local = c.start_at.astimezone(BUSINESS_TZ)
+        run_in_background(
+            notify_client(
+                phone=c.client_phone,
+                fcm_tokens=c.fcm_tokens,
+                on_dead_fcm_tokens=_prune_dead_fcm_tokens,
+                purpose=(
+                    "Tell the client that the master is no longer available, so the booking is cancelled,"
+                    " and suggest booking another master."
+                ),
+                facts={"service": c.service_name, **_when_facts(c.start_at)},
+            )
+        )
+    return {"cancelled_for_clients": len(result.cancelled_for_clients), "own_orders_anonymised": result.own_orders_anonymised}
 
 
 # ============================================================================
@@ -2751,7 +2879,7 @@ async def _issue_review_invite(db: AsyncSession, booking: Booking, provider: Pro
     run_in_background(
         notify_client(
             phone=booking.client_phone,
-            fcm_tokens=await _client_fcm_tokens(db, booking.client_phone),
+            fcm_tokens=await _client_fcm_tokens(db, booking),
             on_dead_fcm_tokens=_prune_dead_fcm_tokens,
             purpose=(
                 "Tell the client the master marked the job as done. Ask them to open the link to confirm "
@@ -3103,23 +3231,56 @@ async def _collect_analytics(
             "minutes": 0, "revenue": Decimal(0), "priced": 0,
         }
 
+    # единый вид: (service_id, имя услуги, provider_id, имя мастера, статус,
+    # причина отмены, минуты, цена); обезличенные заказы («Забыть меня») —
+    # только месяцами целиком внутри периода, точной даты у них нет
+    entries: list[tuple] = [
+        (
+            b.service_id, _resolve_service_name(service, lang), b.provider_id, provider_name, b.status,
+            b.cancel_reason, int((b.end_at - b.start_at).total_seconds() // 60), b.price,
+        )
+        for b, service, provider_name in rows
+    ]
+    month_from = date_from if date_from.day == 1 else (date_from.replace(day=1) + timedelta(days=32)).replace(day=1)
+    month_to = (date_to + timedelta(days=1)).replace(day=1)
+    anon_conds = [
+        AnonymousOrder.month >= month_from,
+        AnonymousOrder.month < month_to,
+        AnonymousOrder.status.in_([BookingStatus.completed, BookingStatus.cancelled, BookingStatus.no_show]),
+        AnonymousOrder.provider_id.is_not(None),
+        AnonymousOrder.service_id.is_not(None),
+    ]
+    if provider_id is not None:
+        anon_conds.append(AnonymousOrder.provider_id == provider_id)
+    for a_row, service, provider_name in (
+        await db.execute(
+            select(AnonymousOrder, Service, Provider.name)
+            .join(Service, Service.id == AnonymousOrder.service_id)
+            .join(Provider, Provider.id == AnonymousOrder.provider_id)
+            .where(*anon_conds)
+        )
+    ).all():
+        entries.append(
+            (
+                a_row.service_id, _resolve_service_name(service, lang), a_row.provider_id, provider_name,
+                a_row.status, a_row.cancel_reason, a_row.duration_minutes or 0, a_row.price,
+            )
+        )
+
     by_service: dict[uuid.UUID, dict] = {}
     by_master: dict[uuid.UUID, dict] = {}
-    for b, service, provider_name in rows:
-        for acc, key, name in (
-            (by_service, b.service_id, _resolve_service_name(service, lang)),
-            (by_master, b.provider_id, provider_name),
-        ):
+    for service_id, service_name, pid, provider_name, b_status, cancel_reason, minutes, price in entries:
+        for acc, key, name in ((by_service, service_id, service_name), (by_master, pid, provider_name)):
             a = acc.setdefault(key, blank(name))
-            if b.status == BookingStatus.completed:
+            if b_status == BookingStatus.completed:
                 a["completed"] += 1
-                a["minutes"] += int((b.end_at - b.start_at).total_seconds() // 60)
-                if b.price is not None:
-                    a["revenue"] += b.price
+                a["minutes"] += minutes
+                if price is not None:
+                    a["revenue"] += price
                     a["priced"] += 1
-            elif b.status == BookingStatus.cancelled and b.cancel_reason == PROVIDER_TIMEOUT:
+            elif b_status == BookingStatus.cancelled and cancel_reason == PROVIDER_TIMEOUT:
                 a["timed_out"] += 1
-            elif b.status == BookingStatus.cancelled:
+            elif b_status == BookingStatus.cancelled:
                 a["cancelled"] += 1
             else:
                 a["no_show"] += 1
@@ -3743,7 +3904,7 @@ async def push_subscribe(
 
 async def _upsert_device_token(
     db: AsyncSession, payload: DeviceTokenRequest, *, master_user_id: uuid.UUID | None, client_phone: str | None
-) -> None:
+) -> DevicePushToken:
     """Токен уникален, но у устройства две роли: приложение одно на мастера и
     клиента, и тот же телефон может быть и вошедшим мастером, и клиентом со
     своими заказами (20.11.2026: клиентская регистрация отнимала токен у
@@ -3763,6 +3924,7 @@ async def _upsert_device_token(
     row.platform = payload.platform
     row.updated_at = datetime.now(timezone.utc)
     await db.commit()
+    return row
 
 
 @app.put("/api/push/device-token")
@@ -3806,7 +3968,15 @@ async def register_client_device_token(
     booking = await _get_booking_by_token(db, booking_id, token)
     if not booking.client_phone:
         raise HTTPException(status.HTTP_409_CONFLICT, "Booking has no phone number to attach notifications to")
-    await _upsert_device_token(db, payload, master_user_id=None, client_phone=booking.client_phone)
+    row = await _upsert_device_token(db, payload, master_user_id=None, client_phone=booking.client_phone)
+    # пуши об этом заказе — на это устройство; об остальных заказах с тем же
+    # номером — только если устройство предъявит и их токены
+    await db.execute(
+        pg_insert(DevicePushBooking)
+        .values(device_id=row.id, booking_id=booking.id)
+        .on_conflict_do_nothing()
+    )
+    await db.commit()
     return {"ok": True}
 
 

@@ -419,6 +419,61 @@ class DevicePushToken(Base):
     updated_at: Mapped[datetime] = mapped_column(TZDateTime)
 
 
+class DevicePushBooking(Base):
+    """Какие заказы привязаны к устройству клиента (какому телефону слать пуши
+    о них). Раньше пуши шли по номеру телефона — любой, кто оформил заказ на
+    чужой номер, подписывал на пуши этого клиента свой телефон. Теперь пуш о
+    заказе уходит только на устройства, которые предъявили токен именно этого
+    заказа (PUT /api/my-booking/{id}/device-token)."""
+
+    __tablename__ = "device_push_booking"
+
+    device_id: Mapped[uuid.UUID] = _uuid_col(fk="device_push_token.id", primary_key=True)
+    booking_id: Mapped[uuid.UUID] = _uuid_col(fk="booking.id", primary_key=True)
+
+
+class AnonymousOrder(Base):
+    """Заказ после «Забыть меня»: без имени, телефона, описания и связи с
+    booking/client. token — новая случайная строка, не выводится из старого id.
+    Дата огрублена до месяца, города нет в виде ссылки (только название)."""
+
+    __tablename__ = "anonymous_order"
+
+    id: Mapped[uuid.UUID] = _uuid_col(primary_key=True)
+    token: Mapped[str] = mapped_column(Text, unique=True)
+    tenant_id: Mapped[uuid.UUID] = _uuid_col(fk="tenant.id")
+    provider_id: Mapped[uuid.UUID | None] = _uuid_col(fk="provider.id")
+    service_id: Mapped[uuid.UUID | None] = _uuid_col(fk="service.id")
+    service_category: Mapped[str | None] = mapped_column(Text)
+    duration_minutes: Mapped[int | None] = mapped_column(Integer)
+    city_name: Mapped[str | None] = mapped_column(Text)
+    month: Mapped[date] = mapped_column()
+    status: Mapped[BookingStatus] = mapped_column(PgEnum(BookingStatus, name="booking_status", create_type=False))
+    price: Mapped[Decimal | None] = mapped_column(Numeric(10, 2))
+    cancel_reason: Mapped[str | None] = mapped_column(Text)
+
+
+class DeletionReplay(Base):
+    """Старые id удалённых заказов: после восстановления базы из копии их
+    удаляют снова. Не связана с AnonymousOrder.token. Живёт до keep_until."""
+
+    __tablename__ = "deletion_replay"
+
+    booking_id: Mapped[uuid.UUID] = _uuid_col(primary_key=True)
+    keep_until: Mapped[date] = mapped_column()
+
+
+class DeletionLog(Base):
+    """Журнал удалений без персональных данных: месяц, вид, число заказов."""
+
+    __tablename__ = "deletion_log"
+
+    id: Mapped[uuid.UUID] = _uuid_col(primary_key=True)
+    month: Mapped[date] = mapped_column()
+    kind: Mapped[str] = mapped_column(Text)
+    orders: Mapped[int] = mapped_column(Integer, default=0)
+
+
 class TranslationEntry(Base):
     """UI-string translations (Этап 3, docs/ai-and-reviews.md §1) —
     deliberately NOT in-code dictionaries: that's the exact trap already hit
@@ -480,7 +535,8 @@ class Review(Base):
     id: Mapped[uuid.UUID] = _uuid_col(primary_key=True)
     tenant_id: Mapped[uuid.UUID] = _uuid_col(fk="tenant.id")
     provider_id: Mapped[uuid.UUID] = _uuid_col(fk="provider.id")
-    booking_id: Mapped[uuid.UUID] = _uuid_col(fk="booking.id")
+    # NULL после «Забыть меня»: оценка остаётся, связь с человеком — нет
+    booking_id: Mapped[uuid.UUID | None] = _uuid_col(fk="booking.id")
     client_name: Mapped[str | None] = mapped_column(String)
     rating: Mapped[int] = mapped_column(SmallInteger)
     text: Mapped[str | None] = mapped_column(Text)

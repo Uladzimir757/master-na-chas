@@ -67,15 +67,6 @@ export function rememberBooking(id: string, token: string) {
   write(KEY, [{ id, token }, ...savedBookings().filter((b) => b.id !== id)].slice(0, max));
 }
 
-/** Добавить в конец, не сдвигая уже известные (заказы, найденные по телефону). */
-export function rememberBookingQuietly(id: string, token: string) {
-  const list = savedBookings();
-  if (list.some((b) => b.id === id)) return;
-  const max = remembersEverything() ? MAX_APP : MAX_BROWSER;
-  if (list.length >= max) return;
-  write(KEY, [...list, { id, token }]);
-}
-
 export function forgetBooking(id: string) {
   write(KEY, savedBookings().filter((b) => b.id !== id));
 }
@@ -94,4 +85,16 @@ export function savedClient(): SavedClient | null {
 export function rememberClient(name: string, phone: string) {
   if (!remembersEverything()) return;
   write(CLIENT_KEY, { name, phone });
+}
+
+/** «Забыть меня»: стереть с устройства всё, что связано с клиентом (ссылки
+ * заказов, имя и телефон, последнюю позицию). */
+export function forgetEverythingOnDevice() {
+  for (const key of [KEY, CLIENT_KEY, "zr_client_pos"]) {
+    try {
+      window.localStorage.removeItem(key);
+    } catch {
+      /* недоступно — нечего стирать */
+    }
+  }
 }

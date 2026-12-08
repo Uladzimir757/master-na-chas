@@ -2,9 +2,9 @@
 
 /**
  * «Где мой мастер?» на главной (решения пользователя 12.11.2026):
- * - активные заказы, запомненные на этом устройстве (lib/myBookings.ts), и
- *   найденные по тому же телефону через любую ещё живую ссылку
- *   (/api/my-booking/{id}/history отдаёт и их ссылки);
+ * - активные заказы, запомненные на этом устройстве (lib/myBookings.ts);
+ *   по номеру телефона чужие заказы не ищутся (история — POST /api/my-bookings/
+ *   history по ссылкам, которые лежат на устройстве);
  * - у каждого — переход на страницу заказа (статус, время приезда, карта),
  *   «Zmień termin» (только на свободный слот, на странице заказа) и
  *   «Anuluj», пока до начала больше CLIENT_CHANGE_MIN_HOURS (2 ч);
@@ -25,7 +25,6 @@ import { CompactButton } from "@/components/ui";
 import {
   bookingUrl,
   forgetBooking,
-  rememberBookingQuietly,
   remembersEverything,
   savedBookings,
   type SavedBooking,
@@ -53,23 +52,18 @@ export default function MyBookingCard() {
   const refresh = useCallback(async () => {
     const keepAll = remembersEverything();
 
-    // 1. История по телефону — через первую ещё живую ссылку
+    // 1. История — только по ссылкам, лежащим на этом устройстве (по номеру
+    // телефона чужие заказы не находятся)
     let hist: MyBookingHistoryItem[] = [];
-    for (const s of savedBookings()) {
+    const saved = savedBookings();
+    if (saved.length > 0) {
       try {
-        hist = await api.myBookingHistory(s.id, s.token, locale);
-        break;
-      } catch (e) {
-        if (isGone(e)) forgetBooking(s.id);
+        hist = await api.myBookingsHistory(saved, locale);
+      } catch {
+        /* нет сети — покажем активные ниже */
       }
     }
     const now = Date.now();
-    for (const h of hist) {
-      if (!h.manage_token) continue;
-      if (keepAll || (isActive(h.status) && Date.parse(h.start_at) > now - 6 * 3600_000)) {
-        rememberBookingQuietly(h.id, h.manage_token);
-      }
-    }
 
     // 2. Активные — полные данные (можно ли ещё менять, время приезда)
     const histById = new Map(hist.map((h) => [h.id, h]));

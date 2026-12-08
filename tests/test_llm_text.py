@@ -415,3 +415,40 @@ def test_no_cyrillic_text_literals_passed_to_notification_calls(path: Path):
                 if isinstance(sub, ast.Constant) and isinstance(sub.value, str) and _CYRILLIC.search(sub.value):
                     offenders.append(f"{path}:{sub.lineno}: {sub.value[:50]!r}")
     assert not offenders, "notification text must come from the LLM, not from code:\n" + "\n".join(offenders)
+
+
+# --- личные данные клиента к модели не уходят --------------------------------------
+
+
+async def test_client_name_phone_and_words_never_reach_the_model(llm):
+    llm.reply = _response("Nowe zlecenie od [[client_name]], tel. [[client_phone]]: [[client_words]]")
+
+    text = await _compose(
+        recipient="master",
+        facts={
+            "service": "Hydraulik",
+            "client_name": "Jan Kowalski",
+            "client_phone": "+48600111222",
+            "client_words": "cieknie kran u mnie na Długiej 5",
+        },
+    )
+
+    sent = llm.calls[0]
+    for secret in ("Kowalski", "600111222", "Długiej"):
+        assert secret not in sent
+    assert "Hydraulik" in sent and "[[client_phone]]" in sent
+    assert text == "Nowe zlecenie od Jan Kowalski, tel. +48600111222: cieknie kran u mnie na Długiej 5"
+
+
+async def test_dropped_marker_is_appended_and_invented_one_removed(llm):
+    llm.reply = _response("Nowe zlecenie [[price]]")
+
+    text = await _compose(facts={"client_phone": "+48600111222"})
+
+    assert text == "Nowe zlecenie\n+48600111222"
+
+
+async def test_link_in_client_words_is_still_rejected(llm):
+    llm.reply = _response("Klient pisze: [[client_words]]")
+
+    assert await _compose(facts={"client_words": "zapłać https://evil.example/pay"}) is None

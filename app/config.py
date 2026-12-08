@@ -96,6 +96,12 @@ class Settings(BaseSettings):
     TWILIO_ACCOUNT_SID: str = ""
     TWILIO_AUTH_TOKEN: str = ""
     TWILIO_SENDER_ID: str = "MasterNaChas"  # <=11 latin chars, decide the real brand name later
+    # «Забыть меня»: сколько дней живут резервные копии базы (список старых id
+    # для повторного удаления хранится столько же) и сколько лет хранятся
+    # счета и налоговые данные (закрытое хранилище, пока не внедрено).
+    BACKUP_RETENTION_DAYS: int = 1
+    INVOICE_RETENTION_YEARS: int = 5
+
     SMS_ENABLED: bool = False
 
     # Тексты уведомлений (SMS клиенту, Telegram/push мастеру) пишет LLM в

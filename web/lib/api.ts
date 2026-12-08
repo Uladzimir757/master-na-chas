@@ -136,7 +136,7 @@ export interface MyBookingHistoryItem {
   start_at: string;
   status: BookingStatus;
   price: string | null;
-  // ссылка на этот заказ (тот же телефон) — null у ручных записей мастера
+  // ссылка на этот заказ — та же, что уже лежит на устройстве
   manage_token?: string | null;
 }
 
@@ -1160,10 +1160,19 @@ export const api = {
     request<Slot[]>(
       `/api/my-booking/${id}/slots?token=${encodeURIComponent(token)}&date_from=${from}&date_to=${to}`,
     ),
-  myBookingHistory: (id: string, token: string, lang: string) =>
-    request<MyBookingHistoryItem[]>(
-      `/api/my-booking/${id}/history?token=${encodeURIComponent(token)}&lang=${encodeURIComponent(lang)}`,
-    ),
+  // Заказы, чьи ссылки (id + токен) лежат на этом устройстве. По номеру
+  // телефона чужие заказы не находятся; токены идут в теле, не в адресе.
+  myBookingsHistory: (bookings: { id: string; token: string }[], lang: string) =>
+    request<MyBookingHistoryItem[]>(`/api/my-bookings/history?lang=${encodeURIComponent(lang)}`, {
+      method: "POST",
+      body: JSON.stringify({ bookings }),
+    }),
+  // «Забыть меня»: удаляет заказы, чьи ссылки лежат на этом устройстве.
+  forgetMyBookings: (bookings: { id: string; token: string }[]) =>
+    request<{ deleted: number }>("/api/my-bookings/forget", {
+      method: "POST",
+      body: JSON.stringify({ bookings }),
+    }),
   listProviderReviews: (providerId: string) =>
     request<Review[]>(`/api/providers/${providerId}/reviews`),
 };

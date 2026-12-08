@@ -325,6 +325,61 @@ async def test_one_phone_is_both_master_and_client(
     assert rows[0].master_user_id is None and rows[0].client_phone == "+48600333444"
 
 
+async def test_push_goes_only_to_devices_that_showed_this_bookings_token(
+    client: AsyncClient, db_session: AsyncSession, provider: Provider, service: Service
+):
+    """Номер на заказе вводится без проверки. Раньше устройство записывалось на
+    номер, и заказ на чужой номер подписывал свой телефон на пуши этого
+    человека (вместе со ссылками на его заказы)."""
+    from app.main import _client_fcm_tokens
+
+    victim = await _client_booking(db_session, provider, service, "+48600111222", "victim-tok", hour=10)
+    attacker = await _client_booking(db_session, provider, service, "+48600111222", "attacker-tok", hour=12)
+
+    ok = await client.put(
+        f"/api/my-booking/{victim.id}/device-token?token=victim-tok",
+        json={"fcm_token": "victim-device-" + "v" * 30, "platform": "android"},
+    )
+    assert ok.status_code == 200
+    ok = await client.put(
+        f"/api/my-booking/{attacker.id}/device-token?token=attacker-tok",
+        json={"fcm_token": "attacker-device-" + "a" * 30, "platform": "android"},
+    )
+    assert ok.status_code == 200
+
+    assert await _client_fcm_tokens(db_session, victim) == ["victim-device-" + "v" * 30]
+    assert await _client_fcm_tokens(db_session, attacker) == ["attacker-device-" + "a" * 30]
+
+
+async def test_one_device_can_hold_several_bookings_and_old_rows_still_work(
+    client: AsyncClient, db_session: AsyncSession, provider: Provider, service: Service
+):
+    from app.main import _client_fcm_tokens
+
+    first = await _client_booking(db_session, provider, service, "+48600111222", "t-1", hour=10)
+    second = await _client_booking(db_session, provider, service, "+48600111222", "t-2", hour=12)
+    third = await _client_booking(db_session, provider, service, "+48600111222", "t-3", hour=14)
+    device = {"fcm_token": FCM_TOKEN, "platform": "android"}
+
+    await client.put(f"/api/my-booking/{first.id}/device-token?token=t-1", json=device)
+    await client.put(f"/api/my-booking/{second.id}/device-token?token=t-2", json=device)
+    await client.put(f"/api/my-booking/{second.id}/device-token?token=t-2", json=device)  # повтор не дублирует
+
+    assert await _client_fcm_tokens(db_session, first) == [FCM_TOKEN]
+    assert await _client_fcm_tokens(db_session, second) == [FCM_TOKEN]
+    assert await _client_fcm_tokens(db_session, third) == []  # его токен устройство не предъявляло
+
+    # строка, записанная до миграции (номер есть, привязок к заказам нет), шлёт по номеру
+    db_session.add(
+        DevicePushToken(
+            id=uuid.uuid4(), fcm_token="legacy-" + "l" * 40, client_phone="+48600111222", platform="ios",
+            updated_at=datetime.now(),
+        )
+    )
+    await db_session.commit()
+    assert await _client_fcm_tokens(db_session, third) == ["legacy-" + "l" * 40]
+
+
 # ----------------------------------------------------------------------------
 # Координаты от нативного плагина фоновой геолокации
 # ----------------------------------------------------------------------------

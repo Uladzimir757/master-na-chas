@@ -1,5 +1,5 @@
 """Публичная страница «Моя запись»: просмотр, отмена/перенос по manage_token,
-окно изменений, история по телефону."""
+окно изменений, история по ссылкам с устройства."""
 
 from __future__ import annotations
 
@@ -78,13 +78,63 @@ async def test_reschedule_onto_other_booking_rejected(
     assert r.status_code == 409
 
 
-async def test_history_by_phone(client: AsyncClient, db_session, bookable_provider: Provider, service: Service):
+async def test_history_by_link_shows_only_that_booking_not_the_phone(
+    client: AsyncClient, db_session, bookable_provider: Provider, service: Service
+):
+    """Номер на заказе вводится без проверки: раньше по любой ссылке отдавались
+    все заказы с тем же номером вместе с их токенами — чужие заказы можно было
+    увидеть и отменить, зная только номер."""
     b = await _mk(db_session, bookable_provider, service, _dt(10))
-    await _mk(db_session, bookable_provider, service, _dt(12), token="t2", status=BookingStatus.completed)
-    await _mk(db_session, bookable_provider, service, _dt(15), token="t3", phone="+48999999999")
+    victim = await _mk(db_session, bookable_provider, service, _dt(12), token="victim-secret", status=BookingStatus.completed)
     r = await client.get(f"/api/my-booking/{b.id}/history?token={TOKEN}")
     assert r.status_code == 200
-    assert len(r.json()) == 2
+    body = r.json()
+    assert [h["id"] for h in body] == [str(b.id)]
+    assert "victim-secret" not in r.text and str(victim.id) not in r.text
+
+
+async def test_attacker_booking_on_victims_phone_does_not_open_victims_orders(
+    client: AsyncClient, db_session, bookable_provider: Provider, service: Service
+):
+    victim = await _mk(db_session, bookable_provider, service, _dt(12), token="victim-secret", phone="+48600111222")
+    attacker = await _mk(db_session, bookable_provider, service, _dt(15), token="attacker-token", phone="+48600111222")
+
+    for r in (
+        await client.get(f"/api/my-booking/{attacker.id}/history?token=attacker-token"),
+        await client.post("/api/my-bookings/history", json={"bookings": [{"id": str(attacker.id), "token": "attacker-token"}]}),
+    ):
+        assert r.status_code == 200
+        assert [h["id"] for h in r.json()] == [str(attacker.id)]
+        assert "victim-secret" not in r.text and str(victim.id) not in r.text
+
+
+async def test_device_history_returns_only_bookings_whose_token_matches(
+    client: AsyncClient, db_session, bookable_provider: Provider, service: Service
+):
+    mine = await _mk(db_session, bookable_provider, service, _dt(10), token="mine")
+    mine2 = await _mk(db_session, bookable_provider, service, _dt(12), token="mine-2", status=BookingStatus.completed)
+    other = await _mk(db_session, bookable_provider, service, _dt(15), token="not-mine", phone="+48999999999")
+
+    r = await client.post(
+        "/api/my-bookings/history",
+        json={
+            "bookings": [
+                {"id": str(mine.id), "token": "mine"},
+                {"id": str(mine2.id), "token": "mine-2"},
+                {"id": str(other.id), "token": "guess"},  # неверный токен — молча пропускается
+                {"id": str(uuid.uuid4()), "token": "x"},  # такого заказа нет
+            ]
+        },
+    )
+    assert r.status_code == 200
+    body = r.json()
+    assert [h["id"] for h in body] == [str(mine2.id), str(mine.id)]  # новые сверху
+    assert {h["manage_token"] for h in body} == {"mine", "mine-2"}
+    assert "not-mine" not in r.text
+
+    assert (await client.post("/api/my-bookings/history", json={"bookings": []})).json() == []
+    too_many = [{"id": str(uuid.uuid4()), "token": "x"}] * 51
+    assert (await client.post("/api/my-bookings/history", json={"bookings": too_many})).status_code == 422
 
 
 async def test_service_name_follows_the_page_language(
@@ -98,7 +148,11 @@ async def test_service_name_follows_the_page_language(
 
     assert (await client.get(f"/api/my-booking/{b.id}?token={TOKEN}&lang=pl")).json()["service_name"] == "Montaż mebli"
     assert (await client.get(f"/api/my-booking/{b.id}?token={TOKEN}&lang=en")).json()["service_name"] == "Furniture assembly"
-    history = (await client.get(f"/api/my-booking/{b.id}/history?token={TOKEN}&lang=pl")).json()
+    history = (
+        await client.post(
+            "/api/my-bookings/history?lang=pl", json={"bookings": [{"id": str(b.id), "token": TOKEN}]}
+        )
+    ).json()
     assert {h["service_name"] for h in history} == {"Montaż mebli"}
 
 
