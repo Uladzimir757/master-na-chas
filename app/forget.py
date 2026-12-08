@@ -150,7 +150,11 @@ async def forget_bookings(
     await db.execute(
         update(Review)
         .where(Review.booking_id.in_(found_ids))
-        .values(client_name=None, text=None, photos=[], booking_id=None)
+        .values(
+            client_name=None, text=None, photos=[], booking_id=None,
+            # точное время по памяти мастера связало бы оценку с заказом
+            created_at=func.date_trunc("month", Review.created_at),
+        )
     )
 
     keep_until = now.date() + timedelta(days=settings.BACKUP_RETENTION_DAYS)

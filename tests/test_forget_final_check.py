@@ -69,6 +69,9 @@ async def test_final_check(client, db_session, tenant, provider, service, monkey
     for secret in (NAME, PHONE, "601234567", ADDR, TOKEN_FCM, *old_tokens):
         assert secret not in logs, f"в логах: {secret}"
 
+    rev = (await db_session.execute(select(Review))).scalars().one()
+    assert rev.created_at.day == 1 and rev.created_at.hour == 0 and rev.created_at.minute == 0
+
     # повторный вход по старой ссылке ничего не даёт
     assert (await client.get(f"/api/bookings/{old_ids[0]}", params={"token": old_tokens[0]})).status_code in (403, 404)
     anon = (await db_session.execute(select(AnonymousOrder))).scalars().all()
