@@ -71,7 +71,7 @@ Data may be passed to organisations that help us provide the service and act on 
 |---|---|---|---|
 | **Render** (Render Services, Inc.) | hosting of the app and website | all data passing through the app; server logs (IP, time, request URL) | USA (company); server region: **[to be completed]** |
 | **Neon** (Neon, Inc.) | PostgreSQL database | the whole database: bookings, Client and Master data, reviews | AWS data centre in Frankfurt (EU, eu-central-1); US company |
-| **OpenAI** (OpenAI, USA) | (a) writing notification texts; (b) speech recognition; (c) matching services to a task description | (a) Client's name and phone, service name, time, city, where relevant the Client's words about a problem; (b) voice recording — only to turn it into text; (c) the task description text. We do not keep recordings, recognised text or task descriptions | USA — **transfer outside the EEA** |
+| **OpenAI** (OpenAI, USA) | (a) writing notification texts; (b) speech recognition; (c) matching services to a task description | (a) service name, time, city, where relevant the Client's words about a problem (the Client's name and phone are replaced with placeholders and inserted only after the model replies —); (b) voice recording — only to turn it into text; (c) the task description text. We do not keep recordings, recognised text or task descriptions | USA — **transfer outside the EEA** |
 | **Google Firebase Cloud Messaging** (Google) | push notifications in the mobile app | device token, notification title and text | USA / global — **transfer outside the EEA** |
 | **Telegram** | notifications to the Master (voluntary, requires the Master to link their account) | the Master's chat ID, notification text | global — **transfer outside the EEA** |
 | **Twilio** (Twilio Inc.) or a Polish SMS gateway **[provider choice: to be decided]** | SMS to Clients (confirmation, review link) — **currently switched off** | the Client's phone number, SMS text | USA (Twilio) — **transfer outside the EEA**; relevant only once SMS is launched |
@@ -111,6 +111,8 @@ You have the right to:
 - object to processing based on Art. 6(1)(f) (legitimate interest),
 - withdraw consent at any time — without affecting the lawfulness of processing carried out before withdrawal (where consent is the basis, e.g. background location, marketing, certain cookies),
 - lodge a complaint with the supervisory authority — the **President of the Personal Data Protection Office (UODO)** (ul. Stawki 2, 00-193 Warsaw, Poland).
+
+**Deletion of data ("erasure").** A Client can delete their orders and related data at any time on the "My booking" page or by contacting us. We delete the name, phone number, address, order description, messages, photos and device tokens; active orders are cancelled. A statistical record that cannot identify anyone remains (month, service category, city, status, price). Backups are overwritten within [1] day; after a restore from a backup, deletions are carried out again. Invoices and accounting documents are kept for the period required by law ([5] years) in a separate, closed store. Minors may use this function; a parent or guardian may contact the operator. [for the lawyer: legal basis Art. 6(1)(c)/(f), retention periods]
 
 To exercise these rights, write to the contact address given at the top of this Policy.
 

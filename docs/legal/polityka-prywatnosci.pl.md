@@ -75,7 +75,7 @@ Dane mogą być przekazywane podmiotom wspierającym nas w świadczeniu usługi,
 |---|---|---|---|
 | **Render** (Render Services, Inc.) | hosting aplikacji i strony internetowej | wszystkie dane przechodzące przez aplikację; dzienniki serwera (IP, czas, adres żądania) | USA (spółka); region serwerów: **[do uzupełnienia]** |
 | **Neon** (Neon, Inc.) | baza danych PostgreSQL | cała baza: zlecenia, dane Klientów i Mistrzów, opinie | centrum danych AWS we Frankfurcie (UE, eu-central-1); spółka z USA |
-| **OpenAI** (OpenAI, USA) | (a) tworzenie treści powiadomień; (b) rozpoznawanie mowy; (c) dopasowanie usług do opisu zadania | (a) imię i telefon Klienta, nazwa usługi, termin, miasto, ew. słowa Klienta o problemie; (b) nagranie głosu — wyłącznie do zamiany na tekst; (c) tekst opisu zadania. Nagrania, rozpoznanego tekstu ani opisu zadania nie przechowujemy | USA — **transfer poza EOG** |
+| **OpenAI** (OpenAI, USA) | (a) tworzenie treści powiadomień; (b) rozpoznawanie mowy; (c) dopasowanie usług do opisu zadania | (a) nazwa usługi, termin, miasto, ew. słowa Klienta o problemie (imię i telefon Klienta są zastępowane znacznikami i wstawiane dopiero po odpowiedzi modelu —); (b) nagranie głosu — wyłącznie do zamiany na tekst; (c) tekst opisu zadania. Nagrania, rozpoznanego tekstu ani opisu zadania nie przechowujemy | USA — **transfer poza EOG** |
 | **Google Firebase Cloud Messaging** (Google) | powiadomienia push w aplikacji mobilnej | token urządzenia, tytuł i treść powiadomienia | USA / globalnie — **transfer poza EOG** |
 | **Telegram** | powiadomienia dla Mistrza (dobrowolne, wymagają połączenia konta przez Mistrza) | identyfikator czatu Mistrza, treść powiadomienia | globalnie — **transfer poza EOG** |
 | **Twilio** (Twilio Inc.) lub inna polska bramka SMS **[wybór dostawcy: do ustalenia]** | SMS do Klientów (potwierdzenie, link do opinii) — **funkcja obecnie wyłączona** | numer telefonu Klienta, treść SMS | USA (Twilio) — **transfer poza EOG**; dotyczy dopiero po uruchomieniu SMS |
@@ -115,6 +115,8 @@ W związku z przetwarzaniem danych osobowych przysługuje Ci prawo do:
 - wniesienia sprzeciwu wobec przetwarzania opartego na art. 6(1)(f) (uzasadniony interes),
 - wycofania zgody w każdym czasie — bez wpływu na zgodność z prawem przetwarzania dokonanego przed jej wycofaniem (tam, gdzie podstawą jest zgoda, np. lokalizacja w tle, marketing, niektóre cookies),
 - wniesienia skargi do organu nadzorczego — **Prezesa Urzędu Ochrony Danych Osobowych** (ul. Stawki 2, 00-193 Warszawa).
+
+**Usunięcie danych („zapomnienie”).** Klient może w każdej chwili usunąć swoje zlecenia i powiązane dane na stronie „Moja rezerwacja” albo zwrócić się do nas. Usuwamy imię, numer telefonu, adres, opis zlecenia, wiadomości, zdjęcia i tokeny urządzeń; zlecenia aktywne zostają anulowane. Pozostaje zapis statystyczny bez możliwości identyfikacji (miesiąc, kategoria usługi, miasto, status, cena). Kopie zapasowe są nadpisywane w ciągu [1] dnia; po odtworzeniu z kopii usunięcia są wykonywane ponownie. Faktury i dokumenty księgowe przechowujemy przez okres wymagany przepisami ([5] lat), w oddzielnym, zamkniętym zbiorze. Osoby niepełnoletnie mogą korzystać z tej funkcji; rodzic lub opiekun może zgłosić żądanie do operatora. [do prawnika: podstawa prawna art. 6 ust. 1 lit. c/f, okresy]
 
 Aby skorzystać z powyższych praw, napisz na adres kontaktowy wskazany na początku niniejszej Polityki.
 
