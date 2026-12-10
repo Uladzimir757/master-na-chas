@@ -177,6 +177,22 @@ export interface Translations {
   myAboutTitle: string;
   myAboutHint: string;
   myAboutPlaceholder: string;
+  myCredTitle: string;
+  myCredHint: string;
+  myCredNudge: string;
+  myCredDisclaimer: string;
+  myCredKindLicense: string;
+  myCredKindInsurance: string;
+  myCredKindCertificate: string;
+  myCredNamePlaceholder: string;
+  myCredIssuerPlaceholder: string;
+  myCredValidUntil: string;
+  myCredAdd: string;
+  myCredRemove: string;
+  myCredMax: string;
+  masterCredTitle: string;
+  masterCredNote: string;
+  masterCredValidUntil: string;
   distanceNoneHint: string;
   addressInstead: string;
   addressPlaceholder: string;
@@ -730,6 +746,22 @@ export function buildTranslations(map: TranslationMap): Translations {
     myAboutTitle: pick(map, "myAboutTitle"),
     myAboutHint: pick(map, "myAboutHint"),
     myAboutPlaceholder: pick(map, "myAboutPlaceholder"),
+    myCredTitle: pick(map, "myCredTitle"),
+    myCredHint: pick(map, "myCredHint"),
+    myCredNudge: pick(map, "myCredNudge"),
+    myCredDisclaimer: pick(map, "myCredDisclaimer"),
+    myCredKindLicense: pick(map, "myCredKindLicense"),
+    myCredKindInsurance: pick(map, "myCredKindInsurance"),
+    myCredKindCertificate: pick(map, "myCredKindCertificate"),
+    myCredNamePlaceholder: pick(map, "myCredNamePlaceholder"),
+    myCredIssuerPlaceholder: pick(map, "myCredIssuerPlaceholder"),
+    myCredValidUntil: pick(map, "myCredValidUntil"),
+    myCredAdd: pick(map, "myCredAdd"),
+    myCredRemove: pick(map, "myCredRemove"),
+    myCredMax: pick(map, "myCredMax"),
+    masterCredTitle: pick(map, "masterCredTitle"),
+    masterCredNote: pick(map, "masterCredNote"),
+    masterCredValidUntil: pick(map, "masterCredValidUntil"),
     distanceNoneHint: pick(map, "distanceNoneHint"),
     addressInstead: pick(map, "addressInstead"),
     addressPlaceholder: pick(map, "addressPlaceholder"),

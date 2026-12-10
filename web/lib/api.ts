@@ -140,6 +140,16 @@ export interface MyBookingHistoryItem {
   manage_token?: string | null;
 }
 
+export type CredentialKind = "license" | "insurance" | "certificate";
+
+/** Лицензия/страховка/сертификат — со слов мастера, платформа не проверяет. */
+export interface Credential {
+  kind: CredentialKind;
+  title: string;
+  issuer?: string | null;
+  valid_until?: string | null; // YYYY-MM
+}
+
 export interface Provider {
   id: string;
   name: string;
@@ -158,6 +168,7 @@ export interface Provider {
   phone?: string | null;
   avatar?: string | null; // фото мастера, data: URL
   about?: string | null; // «O mnie» — профиль мастера
+  credentials?: Credential[]; // лицензии/страховка/сертификаты со слов мастера
   distance_m?: number; // only when the client sent its point and the master's is public
 }
 
@@ -422,6 +433,7 @@ export interface ProviderSettings {
   phone_visibility?: PhoneVisibility;
   avatar?: string | null;
   about?: string | null;
+  credentials?: Credential[];
   // за сколько минут до начала клиент ещё сам отменяет/переносит (0–180)
   client_change_min_minutes?: number;
   // "Занят сейчас" — read-only here, changed via the busy* endpoints below.
@@ -805,6 +817,11 @@ export const api = {
     request<ProviderSettings>("/api/providers/me/avatar", {
       method: "PUT",
       body: JSON.stringify({ avatar }),
+    }),
+  updateMyCredentials: (credentials: Credential[]) =>
+    request<ProviderSettings>("/api/providers/me/credentials", {
+      method: "PUT",
+      body: JSON.stringify({ credentials }),
     }),
   updateMyAbout: (about: string | null) =>
     request<ProviderSettings>("/api/providers/me/about", {

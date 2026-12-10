@@ -127,6 +127,7 @@ from app.task_match import TaskMatchUnavailable, pick_services
 from app.phone import normalize_phone
 from app.schemas import (
     MyAboutUpdate,
+    MyCredentialsUpdate,
     GeocodeIn,
     TaskMatchIn,
     TaskMatchOut,
@@ -616,6 +617,7 @@ async def _list_providers_cached(
             phone=_visible_master_phone(p),
             avatar=p.avatar,
             about=p.about,
+            credentials=p.credentials or [],
         )
         for p in providers
     ])
@@ -1612,6 +1614,7 @@ def _provider_settings_out(provider: Provider) -> ProviderSettingsOut:
         phone_visibility=provider.phone_visibility,
         avatar=provider.avatar,
         about=provider.about,
+        credentials=provider.credentials or [],
         client_change_min_minutes=provider.client_change_min_minutes,
         busy_started_at=provider.busy_started_at,
         busy_estimated_minutes=provider.busy_estimated_minutes,
@@ -1674,6 +1677,23 @@ async def update_my_about(
     """«O mnie» — несколько слов о себе в профиле мастера (17.11.2026)."""
     provider = await _get_own_provider(master_user_id, db, "settings_edit")
     provider.about = (payload.about or "").strip() or None
+    await db.commit()
+    await db.refresh(provider)
+    return _provider_settings_out(provider)
+
+
+@app.put("/api/providers/me/credentials", response_model=ProviderSettingsOut)
+async def update_my_credentials(
+    payload: MyCredentialsUpdate,
+    master_user_id: str = Depends(require_master_user_id),
+    db: AsyncSession = Depends(get_db),
+) -> ProviderSettingsOut:
+    """Лицензии, страховка, сертификаты в профиле мастера (10.12.2026).
+
+    Список заявляет сам мастер; платформа документы не проверяет и клиенту это
+    говорит прямо (блок «Kwalifikacje» с пометкой). Файлов нет, только текст."""
+    provider = await _get_own_provider(master_user_id, db, "settings_edit")
+    provider.credentials = [c.model_dump(exclude_none=True) for c in payload.credentials] or None
     await db.commit()
     await db.refresh(provider)
     return _provider_settings_out(provider)

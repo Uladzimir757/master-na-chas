@@ -101,6 +101,9 @@ class Provider(Base):
     avatar: Mapped[str | None] = mapped_column(Text)
     # «O mnie» — в профиле мастера рядом с отзывами (17.11.2026)
     about: Mapped[str | None] = mapped_column(Text)
+    # лицензии, страховка, сертификаты — со слов мастера, платформа не проверяет
+    # (список {kind, title, issuer?, valid_until?}, до 10 штук; 10.12.2026)
+    credentials: Mapped[list | None] = mapped_column(JSONB)
     # за сколько минут до начала клиент ещё может сам отменить/перенести
     # (мастер выбирает, 0–180; решение 15.11.2026)
     client_change_min_minutes: Mapped[int] = mapped_column(SmallInteger, default=120)

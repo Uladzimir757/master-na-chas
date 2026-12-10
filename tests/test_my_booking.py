@@ -258,3 +258,28 @@ async def test_booking_description_reaches_the_master(
 
     too_long = await client.post("/api/bookings", json={**payload, "start_at": _dt(14).isoformat(), "notes": "x" * 1001})
     assert too_long.status_code == 422
+
+
+async def test_master_credentials_are_saved_validated_and_public(logged_in_client: AsyncClient, client: AsyncClient):
+    items = [
+        {"kind": "license", "title": "  SEP do 1 kV  ", "issuer": "SEP", "valid_until": "2028-05"},
+        {"kind": "insurance", "title": "OC zawodowe", "issuer": None},
+        {"kind": "certificate", "title": "Kurs montera instalacji gazowych"},
+    ]
+    r = await logged_in_client.put("/api/providers/me/credentials", json={"credentials": items})
+    assert r.status_code == 200, r.text
+    saved = r.json()["credentials"]
+    assert saved[0]["title"] == "SEP do 1 kV" and saved[0]["valid_until"] == "2028-05"
+    assert [c["kind"] for c in saved] == ["license", "insurance", "certificate"]
+    public = (await client.get("/api/providers")).json()
+    assert any(len(p.get("credentials", [])) == 3 for p in public)
+    # неверный тип, пустое название, плохая дата, больше 10 — 422
+    for bad in (
+        [{"kind": "diploma", "title": "x"}],
+        [{"kind": "license", "title": "   "}],
+        [{"kind": "license", "title": "x", "valid_until": "2028-13"}],
+        [{"kind": "license", "title": f"x{i}"} for i in range(11)],
+    ):
+        assert (await logged_in_client.put("/api/providers/me/credentials", json={"credentials": bad})).status_code == 422
+    cleared = await logged_in_client.put("/api/providers/me/credentials", json={"credentials": []})
+    assert cleared.json()["credentials"] == []

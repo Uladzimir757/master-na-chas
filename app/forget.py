@@ -283,6 +283,7 @@ async def forget_provider(
     await db.execute(text("update provider set email = NULL where id = :i"), {"i": provider_id})
     provider.avatar = None
     provider.about = None
+    provider.credentials = None
     provider.location_lat = None
     provider.location_lng = None
     provider.location_updated_at = None

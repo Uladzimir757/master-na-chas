@@ -46,6 +46,7 @@ async def _booking(db, tenant, provider, service, *, status, days, phone, by_mas
 
 async def test_master_deletion(client, db_session, tenant, provider, service, master_user, clients_told):
     provider.phone, provider.about = "+48500100200", "Jestem Piotr z Gdyni"
+    provider.credentials = [{"kind": "license", "title": "SEP Piotr"}]
     await db_session.execute(text("update provider set email = 'm@example.com' where id = :i"), {"i": provider.id})
     future = await _booking(db_session, tenant, provider, service, status=BookingStatus.confirmed, days=3, phone="+48600111222")
     past = await _booking(db_session, tenant, provider, service, status=BookingStatus.completed, days=-4, phone="+48600111333")
@@ -66,7 +67,7 @@ async def test_master_deletion(client, db_session, tenant, provider, service, ma
     # профиль — метка без данных
     db_session.expire_all()
     p = await db_session.get(Provider, pid)
-    assert p.is_active is False and p.phone is None and p.about is None
+    assert p.is_active is False and p.phone is None and p.about is None and p.credentials is None
     assert "Piotr" not in p.name
     # заказы клиентов остаются, будущий отменён
     left = {b.id: b for b in (await db_session.execute(select(Booking))).scalars().all()}

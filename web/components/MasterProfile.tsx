@@ -137,6 +137,30 @@ export default function MasterProfile({
           </section>
         )}
 
+        {provider.credentials && provider.credentials.length > 0 && (
+          <section className="mb-4">
+            <h3 className="mb-1 text-base font-bold">{t.masterCredTitle}</h3>
+            <ul className="mb-1 space-y-1 text-base text-ink">
+              {provider.credentials.map((c, i) => (
+                <li key={i}>
+                  <span className="font-medium">
+                    {c.kind === "license"
+                      ? t.myCredKindLicense
+                      : c.kind === "insurance"
+                        ? t.myCredKindInsurance
+                        : t.myCredKindCertificate}
+                    :
+                  </span>{" "}
+                  {c.title}
+                  {c.issuer ? `, ${c.issuer}` : ""}
+                  {c.valid_until ? ` (${t.masterCredValidUntil} ${c.valid_until})` : ""}
+                </li>
+              ))}
+            </ul>
+            <p className="text-sm text-ink-2">{t.masterCredNote}</p>
+          </section>
+        )}
+
         <section className="mb-5">
           <h3 className="mb-2 text-base font-bold">{t.masterReviewsTitle}</h3>
           {failed && <p className="text-base text-danger">{t.masterReviewsLoadError}</p>}

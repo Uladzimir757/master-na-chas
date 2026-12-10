@@ -65,6 +65,7 @@ CREATE TABLE provider (
         CHECK (phone_visibility IN ('always', 'after_booking', 'after_confirm')),
     avatar                  text,  -- фото мастера, data: URL (~30 КБ)
     about                   text,  -- «O mnie», показывается в профиле мастера
+    credentials             jsonb, -- лицензии/страховка/сертификаты со слов мастера [{kind,title,issuer,valid_until}]
     -- за сколько минут до начала клиент ещё может сам отменить/перенести
     client_change_min_minutes smallint NOT NULL DEFAULT 120
         CONSTRAINT provider_client_change_min_minutes_range CHECK (client_change_min_minutes BETWEEN 0 AND 180),

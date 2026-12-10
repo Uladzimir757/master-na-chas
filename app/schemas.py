@@ -357,6 +357,26 @@ class DispatcherMasterOut(BaseModel):
     url: str
 
 
+CredentialKind = Literal["license", "insurance", "certificate"]
+
+
+class CredentialItem(BaseModel):
+    """Лицензия / страховка / сертификат мастера — со слов мастера, не проверяется."""
+
+    kind: CredentialKind
+    title: str = Field(min_length=1, max_length=100)
+    issuer: str | None = Field(default=None, max_length=100)
+    valid_until: str | None = Field(default=None, pattern=r"^\d{4}-(0[1-9]|1[0-2])$")  # YYYY-MM
+
+    @field_validator("title", "issuer", mode="before")
+    @classmethod
+    def _strip(cls, v):
+        if isinstance(v, str):
+            v = v.strip()
+            return v or None
+        return v
+
+
 class ProviderOut(BaseModel):
     """Public — just enough for the master-picker screen and booking page:
     which master a slot belongs to, his rating (if any — see Provider.rating
@@ -377,6 +397,7 @@ class ProviderOut(BaseModel):
     phone: str | None = None
     avatar: str | None = None  # фото мастера, data: URL
     about: str | None = None  # «O mnie» для профиля мастера
+    credentials: list[CredentialItem] = []  # лицензии/страховка/сертификаты со слов мастера
     # до клиента, метры, округлено до 100 м — только если клиент прислал
     # lat/lng и точка мастера публична (_resolve_provider_location); иначе
     # поля в ответе нет вовсе (задание 15.11.2026, часть C)
@@ -403,6 +424,7 @@ class ProviderSettingsOut(BaseModel):
     phone_visibility: PhoneVisibility = "after_confirm"
     avatar: str | None = None
     about: str | None = None
+    credentials: list[CredentialItem] = []
     client_change_min_minutes: int = 120
     # "Занят сейчас" — read-only here (see ProviderBusyOut/the dedicated
     # /api/providers/me/busy/* endpoints below for changing it); included on
@@ -1143,3 +1165,9 @@ class MyAboutUpdate(BaseModel):
     """PUT /api/providers/me/about — «O mnie» в профиле мастера; пусто — убрать."""
 
     about: str | None = Field(default=None, max_length=600)
+
+
+class MyCredentialsUpdate(BaseModel):
+    """PUT /api/providers/me/credentials — весь список целиком; пусто — убрать."""
+
+    credentials: list[CredentialItem] = Field(default_factory=list, max_length=10)
